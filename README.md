@@ -22,17 +22,20 @@ Il n'y a ni serveur, ni base de données, ni GitHub App. L'état est dans les la
 - Node.js 22.18 ou plus récent.
 - `git` et la [GitHub CLI](https://cli.github.com) connectée à votre compte : `gh auth status` doit réussir.
 - [Claude Code](https://claude.com/claude-code) installé et connecté : la commande `claude` doit démarrer sans demander de connexion.
-- Une copie locale d'un dépôt GitHub de test sur lequel vous avez le droit d'écrire. N'utilisez pas un dépôt de production.
+- Un compte GitHub. Le dépôt de test est créé à la première étape de l'installation ; n'utilisez pas un dépôt de production.
 
 ## Installation
 
 mini-factory s'installe dans la copie locale du dépôt à surveiller, dans un dossier `.mini-factory`. Le dépôt n'a pas besoin d'être un projet Node.js.
 
-1. Placez-vous dans la copie locale de votre dépôt de test :
+1. Créez un dépôt de test privé avec un README, et clonez-le :
 
    ```sh
-   cd ~/bac-a-sable
+   gh repo create bac-a-sable --private --add-readme --clone
+   cd bac-a-sable
    ```
+
+   Le README est nécessaire : mini-factory part de la branche par défaut, qui doit avoir au moins un commit. Si vous avez déjà un dépôt de test, placez-vous dans sa copie locale à la place.
 
 2. Installez mini-factory dans le dépôt :
 
