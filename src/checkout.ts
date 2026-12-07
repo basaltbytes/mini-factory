@@ -1,15 +1,32 @@
 // One folder per run.
 //
-// mini-factory keeps one clone of each repository in `.factory/repos` and gives every run its own
-// git worktree in `.factory/worktrees`. Two agents never edit the same folder, and your own clone
-// of the repository is never touched.
-import { existsSync } from "node:fs";
+// mini-factory is started from your local copy of the repository. Every run gets its own git
+// worktree of that copy, in `.mini-factory/runs/worktrees`. Two agents never edit the same folder,
+// and the files you have open in your copy are never touched.
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { exec } from "./github.ts";
 
+/** Makes git ask `gh` for the GitHub credential, without changing the repository's configuration. */
+export const GH_CREDENTIAL = {
+  key: "credential.https://github.com.helper",
+  value: "!gh auth git-credential",
+};
+
 const git = async (cwd: string, ...args: ReadonlyArray<string>): Promise<string> =>
-  (await exec("git", ["-C", cwd, ...args])).stdout.trim();
+  (
+    await exec("git", ["-C", cwd, "-c", `${GH_CREDENTIAL.key}=`, "-c", `${GH_CREDENTIAL.key}=${GH_CREDENTIAL.value}`, ...args])
+  ).stdout.trim();
+
+/** Your local copy of the repository. */
+export interface LocalCopy {
+  /** The top folder of the copy. */
+  readonly folder: string;
+  /** The default branch on GitHub; an issue run starts from it. */
+  readonly defaultBranch: string;
+  /** Where run folders and transcripts go: `runs` in mini-factory's own folder. */
+  readonly runs: string;
+}
 
 /** The folder of a run and the commit it started from. */
 export interface Checkout {
@@ -17,45 +34,34 @@ export interface Checkout {
   readonly base: string;
 }
 
-/** The pull request that a run works on: the agent gets its head branch, ready to push. */
+/** The pull request that a run works on. */
 export interface PullRequestHead {
   readonly number: number;
   readonly branch: string;
 }
 
-const cloneOf = async (root: string, repository: string): Promise<string> => {
-  const clone = join(root, "repos", repository.replace("/", "__"));
-  if (!existsSync(clone)) {
-    await mkdir(join(root, "repos"), { recursive: true });
-    await exec("gh", ["repo", "clone", repository, clone]);
-    // `git push` over HTTPS in this clone asks `gh` for the credential.
-    await git(clone, "config", "--replace-all", "credential.https://github.com.helper", "");
-    await git(clone, "config", "--add", "credential.https://github.com.helper", "!gh auth git-credential");
-  }
-  await git(clone, "fetch", "--prune", "origin");
-  return clone;
-};
-
 const create = async (
-  root: string,
-  repository: string,
+  copy: LocalCopy,
   id: string,
   pullRequest: PullRequestHead | undefined,
 ): Promise<Checkout> => {
-  const clone = await cloneOf(root, repository);
-  const worktree = join(root, "worktrees", id);
-  await mkdir(join(root, "worktrees"), { recursive: true });
+  const worktree = join(copy.runs, "worktrees", id);
+  await mkdir(join(copy.runs, "worktrees"), { recursive: true });
+  await git(copy.folder, "fetch", "origin");
   if (pullRequest === undefined) {
-    // An issue run starts from the default branch; the agent creates its own branch.
-    await git(clone, "worktree", "add", "--detach", worktree, "origin/HEAD");
+    // An issue run starts from the default branch as it is on GitHub; the agent creates its own branch.
+    await git(copy.folder, "worktree", "add", "--detach", worktree, `origin/${copy.defaultBranch}`);
   } else {
+    const branchExists = (await git(copy.folder, "branch", "--list", pullRequest.branch)) !== "";
     try {
-      // The head branch, ready to push. Git allows a branch in one worktree at a time.
-      await git(clone, "worktree", "add", "-B", pullRequest.branch, worktree, `origin/${pullRequest.branch}`);
+      // The head branch, ready to push. If your copy already has that branch, mini-factory leaves it
+      // alone and gives the run the same commit without a branch.
+      if (branchExists) await git(copy.folder, "worktree", "add", "--detach", worktree, `origin/${pullRequest.branch}`);
+      else await git(copy.folder, "worktree", "add", "-b", pullRequest.branch, worktree, `origin/${pullRequest.branch}`);
     } catch {
-      // An earlier run still has the branch, or it is a fork's branch: use the same commit, detached.
-      await git(clone, "fetch", "origin", `pull/${pullRequest.number}/head`);
-      await git(clone, "worktree", "add", "--detach", worktree, "FETCH_HEAD");
+      // A pull request from a fork has no branch on `origin`.
+      await git(copy.folder, "fetch", "origin", `pull/${pullRequest.number}/head`);
+      await git(copy.folder, "worktree", "add", "--detach", worktree, "FETCH_HEAD");
     }
   }
   return { worktree, base: await git(worktree, "rev-parse", "HEAD") };
@@ -63,14 +69,13 @@ const create = async (
 
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Creates the folder of run `id`. Calls wait for each other, because they share one clone. */
+/** Creates the folder of run `id`. Calls wait for each other, because they share one repository. */
 export const prepare = (
-  root: string,
-  repository: string,
+  copy: LocalCopy,
   id: string,
   pullRequest: PullRequestHead | undefined,
 ): Promise<Checkout> => {
-  const next = queue.then(() => create(root, repository, id, pullRequest));
+  const next = queue.then(() => create(copy, id, pullRequest));
   queue = next.catch(() => undefined);
   return next;
 };

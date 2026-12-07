@@ -8,10 +8,6 @@
   "engines": {
     "node": ">=22.18"
   },
-  "scripts": {
-    "start": "node --no-warnings src/main.ts",
-    "clean": "node --no-warnings src/clean.ts"
-  },
   "dependencies": {
     "@effect/platform-node": "4.1.7",
     "@usine/agents": "https://pkg.pr.new/basaltbytes/usine/@usine/agents@69ba850",

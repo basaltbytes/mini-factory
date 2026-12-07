@@ -1,6 +1,6 @@
 // One run: a folder, a prompt, an agent, then the label changes that the loop declares.
 import { appendFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { LocalProcess } from "@usine/agents/child-host";
 import type { AgentFile } from "@usine/config/agent";
 import type { ManagedRepo } from "@usine/config/factory";
@@ -18,7 +18,7 @@ import { AttemptRequest, AttemptRuntime } from "@usine/durable/attempt-runtime";
 import { GitHubItemWriter, ItemLabelMutation } from "@usine/github/item-writer";
 import { withGeneratedInstructions } from "@usine/orchestrator/loop-trigger";
 import { Effect, Option, Result } from "effect";
-import { prepare } from "./checkout.ts";
+import { GH_CREDENTIAL, type LocalCopy, prepare } from "./checkout.ts";
 import { clock, say } from "./log.ts";
 
 /** One loop to run on one issue or pull request. */
@@ -58,13 +58,20 @@ export const changeLabels = Effect.fn("changeLabels")(function* (
 // The agent gets these variables of your shell and nothing else.
 const PASSED_ON = ["HOME", "PATH", "SHELL", "USER", "LANG", "LC_ALL", "TMPDIR", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "SSH_AUTH_SOCK"];
 
-const agentEnvironment = (): Record<string, string> =>
-  Object.fromEntries(
+const agentEnvironment = (): Record<string, string> => ({
+  ...Object.fromEntries(
     PASSED_ON.flatMap((name) => {
       const value = process.env[name];
       return value === undefined ? [] : [[name, value]];
     }),
-  );
+  ),
+  // `git push` over HTTPS asks `gh` for the credential.
+  GIT_CONFIG_COUNT: "2",
+  GIT_CONFIG_KEY_0: GH_CREDENTIAL.key,
+  GIT_CONFIG_VALUE_0: "",
+  GIT_CONFIG_KEY_1: GH_CREDENTIAL.key,
+  GIT_CONFIG_VALUE_1: GH_CREDENTIAL.value,
+});
 
 /** Writes the agent's text and tool calls to `file`, and to the terminal when `echo` is set. */
 const transcript = (file: string, echo: string | undefined): AttemptChannel.Sink => {
@@ -111,7 +118,7 @@ const firstLine = (report: string): string =>
   report.split("\n").find((line) => line.trim() !== "" && !line.startsWith("[usine:outcome")) ?? "";
 
 /** Runs `job`: creates its folder, renders the prompt, runs the agent, applies the end labels. */
-export const runStep = Effect.fn("runStep")(function* (job: Job, root: string, echo: boolean) {
+export const runStep = Effect.fn("runStep")(function* (job: Job, copy: LocalCopy, echo: boolean) {
   const parser = yield* ConfigParser;
   const runtime = yield* AttemptRuntime;
   const { loop, repository, item } = job;
@@ -120,18 +127,18 @@ export const runStep = Effect.fn("runStep")(function* (job: Job, root: string, e
 
   // 1. A folder of its own.
   const pullRequest = job.stream === "pr" && item.headRefName !== undefined ? { number: item.number, branch: item.headRefName } : undefined;
-  const { worktree, base } = yield* Effect.promise(() => prepare(root, repository.name, job.id, pullRequest));
+  const { worktree, base } = yield* Effect.promise(() => prepare(copy, job.id, pullRequest));
 
   // 2. The prompt: the loop's template filled with the item, plus usine's instructions about labels.
   const prompt = yield* parser.renderPrompt(loop, { repo: repositoryContext(repository), item });
   const { task } = withGeneratedInstructions(prompt, loop);
 
   // 3. The agent, through usine's attempt runtime.
-  mkdirSync(join(root, "logs"), { recursive: true });
-  const log = join(root, "logs", `${job.id}.log`);
+  mkdirSync(join(copy.runs, "logs"), { recursive: true });
+  const log = join(copy.runs, "logs", `${job.id}.log`);
   say(`${tag} started   ${job.agent.harness} ${job.agent.model}`);
-  say(`  folder ${worktree}`);
-  say(`  log    ${log}`);
+  say(`  folder ${relative(copy.folder, worktree)}`);
+  say(`  log    ${relative(copy.folder, log)}`);
   const result = yield* Effect.result(
     runtime.execute(
       AttemptRequest.make({
@@ -171,6 +178,6 @@ export const runStep = Effect.fn("runStep")(function* (job: Job, root: string, e
   }
   const report = result.success.message;
   say(`${tag} finished  ${seconds} s   ${firstLine(report).slice(0, 140)}`);
-  say(`  resume cd ${worktree} && claude --continue`);
+  say(`  resume cd ${relative(copy.folder, worktree)} && claude --continue`);
   yield* afterSuccess(job, report);
 });
