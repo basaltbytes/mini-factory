@@ -23,8 +23,6 @@ export interface PullRequestHead {
   readonly branch: string;
 }
 
-const inUse = new Set<string>();
-
 const cloneOf = async (root: string, repository: string): Promise<string> => {
   const clone = join(root, "repos", repository.replace("/", "__"));
   if (!existsSync(clone)) {
@@ -36,17 +34,6 @@ const cloneOf = async (root: string, repository: string): Promise<string> => {
   }
   await git(clone, "fetch", "--prune", "origin");
   return clone;
-};
-
-/** Removes finished worktrees that still have `branch` checked out; git allows one per branch. */
-const releaseBranch = async (clone: string, branch: string): Promise<void> => {
-  const listed = await git(clone, "worktree", "list", "--porcelain");
-  for (const entry of listed.split("\n\n")) {
-    const path = /^worktree (.+)$/m.exec(entry)?.[1];
-    const checkedOut = /^branch refs\/heads\/(.+)$/m.exec(entry)?.[1];
-    if (path === undefined || path === clone || checkedOut !== branch || inUse.has(path)) continue;
-    await git(clone, "worktree", "remove", "--force", path);
-  }
 };
 
 const create = async (
@@ -62,16 +49,15 @@ const create = async (
     // An issue run starts from the default branch; the agent creates its own branch.
     await git(clone, "worktree", "add", "--detach", worktree, "origin/HEAD");
   } else {
-    await releaseBranch(clone, pullRequest.branch);
     try {
+      // The head branch, ready to push. Git allows a branch in one worktree at a time.
       await git(clone, "worktree", "add", "-B", pullRequest.branch, worktree, `origin/${pullRequest.branch}`);
     } catch {
-      // A fork's branch, or a branch that another run has checked out: read-only is enough.
+      // An earlier run still has the branch, or it is a fork's branch: use the same commit, detached.
       await git(clone, "fetch", "origin", `pull/${pullRequest.number}/head`);
       await git(clone, "worktree", "add", "--detach", worktree, "FETCH_HEAD");
     }
   }
-  inUse.add(worktree);
   return { worktree, base: await git(worktree, "rev-parse", "HEAD") };
 };
 
@@ -88,6 +74,3 @@ export const prepare = (
   queue = next.catch(() => undefined);
   return next;
 };
-
-/** Marks the folder of a run as finished. It stays on disk so you can read it or resume the agent. */
-export const release = (worktree: string): void => void inUse.delete(worktree);

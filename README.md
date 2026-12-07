@@ -107,7 +107,7 @@ Chaque run a son dossier de travail et son fichier de log, tous deux nommés d'a
   cd .factory/worktrees/implement-issue-4-083445 && claude --continue
   ```
 
-Un dossier de travail est un worktree git d'un clone que mini-factory garde dans `.factory/repos`. Deux agents ne modifient donc jamais le même dossier, et votre propre clone du dépôt n'est pas utilisé. Les dossiers restent sur le disque après le run ; mini-factory en supprime un seulement quand un run suivant a besoin de sa branche.
+Un dossier de travail est un worktree git d'un clone que mini-factory garde dans `.factory/repos`. Deux agents ne modifient donc jamais le même dossier, et votre propre clone du dépôt n'est pas utilisé. Les dossiers restent sur le disque après le run, jusqu'à `npm run clean`.
 
 ## Loops fournies
 

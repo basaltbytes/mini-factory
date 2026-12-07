@@ -18,7 +18,7 @@ import { AttemptRequest, AttemptRuntime } from "@usine/durable/attempt-runtime";
 import { GitHubItemWriter, ItemLabelMutation } from "@usine/github/item-writer";
 import { withGeneratedInstructions } from "@usine/orchestrator/loop-trigger";
 import { Effect, Option, Result } from "effect";
-import { prepare, release } from "./checkout.ts";
+import { prepare } from "./checkout.ts";
 import { clock, say } from "./log.ts";
 
 /** One loop to run on one issue or pull request. */
@@ -158,7 +158,6 @@ export const runStep = Effect.fn("runStep")(function* (job: Job, root: string, e
       transcript(log, echo ? tag : undefined),
     ),
   );
-  release(worktree);
   const seconds = Math.round((Date.now() - began) / 1000);
 
   // 4. The labels that the loop declares for the end of a run.
