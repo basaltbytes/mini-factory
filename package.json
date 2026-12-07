@@ -1,0 +1,27 @@
+{
+  "name": "mini-factory",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A small watcher that runs usine loops on GitHub issues and pull requests, for teaching.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node --no-warnings src/main.ts",
+    "clean": "node --no-warnings src/clean.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.1.7",
+    "@usine/agents": "https://pkg.pr.new/basaltbytes/usine/@usine/agents@69ba850",
+    "@usine/config": "https://pkg.pr.new/basaltbytes/usine/@usine/config@69ba850",
+    "@usine/core": "https://pkg.pr.new/basaltbytes/usine/@usine/core@69ba850",
+    "@usine/durable": "https://pkg.pr.new/basaltbytes/usine/@usine/durable@69ba850",
+    "@usine/executor": "https://pkg.pr.new/basaltbytes/usine/@usine/executor@69ba850",
+    "@usine/expression": "https://pkg.pr.new/basaltbytes/usine/@usine/expression@69ba850",
+    "@usine/github": "https://pkg.pr.new/basaltbytes/usine/@usine/github@69ba850",
+    "@usine/orchestrator": "https://pkg.pr.new/basaltbytes/usine/@usine/orchestrator@69ba850",
+    "effect": "4.1.7"
+  }
+}

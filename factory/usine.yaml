@@ -1,0 +1,13 @@
+version: 2
+repos:
+  - name: YOUR_ORG/YOUR_REPO
+projects:
+  - id: main
+    name: Main
+    repositories: [YOUR_ORG/YOUR_REPO]
+    labels:
+      - name: ready-for-agent
+      - name: agent-working
+      - name: agent-reviewing
+      - name: agent-approved
+      - name: agent-changes-requested
